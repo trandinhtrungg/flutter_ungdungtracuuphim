@@ -1,8 +1,9 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/movie.dart';
+import 'youtube_embed_web.dart';
 
-class TrailerPlayerDialog extends StatefulWidget {
+class TrailerPlayerDialog extends StatelessWidget {
   final Movie movie;
   final String trailerTitle;
 
@@ -12,218 +13,207 @@ class TrailerPlayerDialog extends StatefulWidget {
     this.trailerTitle = 'Official Trailer',
   });
 
-  @override
-  State<TrailerPlayerDialog> createState() => _TrailerPlayerDialogState();
-}
-
-class _TrailerPlayerDialogState extends State<TrailerPlayerDialog> {
-  bool _isPlaying = true;
-  bool _isMuted = false;
-  double _currentPosition = 18.0;
-  final double _totalDuration = 135.0;
-  Timer? _playbackTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    _startPlaybackTimer();
+  String? _getYouTubeId(String? url) {
+    if (url == null || url.trim().isEmpty) return null;
+    final regExp = RegExp(
+      r'(?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/(?:[^\/\n\s]+\/\S+\/|(?:v|e(?:mbed)?)\/|\S*?[?&]v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})',
+      caseSensitive: false,
+    );
+    final match = regExp.firstMatch(url);
+    return match?.group(1);
   }
 
-  void _startPlaybackTimer() {
-    _playbackTimer?.cancel();
-    _playbackTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_isPlaying) {
-        setState(() {
-          if (_currentPosition < _totalDuration) {
-            _currentPosition += 1.0;
-          } else {
-            _currentPosition = 0;
-          }
-        });
+  Future<void> _openExternalYouTube(BuildContext context, String url) async {
+    try {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        await launchUrl(uri);
       }
-    });
-  }
-
-  @override
-  void dispose() {
-    _playbackTimer?.cancel();
-    super.dispose();
-  }
-
-  String _formatTime(double seconds) {
-    final mins = (seconds / 60).floor();
-    final secs = (seconds % 60).floor();
-    return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Không thể mở liên kết: $url'),
+            backgroundColor: const Color(0xFFE50914),
+          ),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final youtubeId = _getYouTubeId(movie.trailerUrl);
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isMobile = screenWidth < 600;
+
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-      child: Container(
-        decoration: BoxDecoration(
-          color: const Color(0xFF1C1B1B),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white12),
-          boxShadow: const [
-            BoxShadow(color: Colors.black54, blurRadius: 20, spreadRadius: 5),
-          ],
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 12 : 32,
+        vertical: isMobile ? 16 : 32,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: 800,
+          maxHeight: 650,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              color: const Color(0xFF131313),
-              child: Row(
-                children: [
-                  const Icon(Icons.movie_creation_outlined, color: Color(0xFFE50914), size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.movie.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                        Text(
-                          widget.trailerTitle,
-                          style: const TextStyle(color: Colors.white54, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE50914).withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: const Color(0xFFE50914), width: 0.8),
-                    ),
-                    child: const Text(
-                      '4K HDR',
-                      style: TextStyle(color: Color(0xFFE50914), fontSize: 10, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white70),
-                    onPressed: () => Navigator.of(context).pop(),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                ],
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF141414),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white12),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black87,
+                blurRadius: 28,
+                spreadRadius: 6,
               ),
-            ),
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.network(
-                    widget.movie.backdropUrl,
-                    fit: BoxFit.cover,
-                  ),
-                  Container(
-                    color: Colors.black.withOpacity(0.35),
-                  ),
-                  Center(
-                    child: GestureDetector(
-                      onTap: () => setState(() => _isPlaying = !_isPlaying),
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE50914).withOpacity(0.85),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFE50914).withOpacity(0.4),
-                              blurRadius: 16,
-                              spreadRadius: 2,
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Header bar
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                color: const Color(0xFF1F1F1F),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE50914),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 18),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            movie.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                          Text(
+                            trailerTitle,
+                            style: const TextStyle(color: Colors.white54, fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (movie.trailerUrl != null) ...[
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Color(0xFFE50914)),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          visualDensity: VisualDensity.compact,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        onPressed: () => _openExternalYouTube(context, movie.trailerUrl!),
+                        icon: const Icon(Icons.open_in_new, color: Color(0xFFE50914), size: 14),
+                        label: const Text(
+                          'YouTube',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white70, size: 22),
+                      onPressed: () => Navigator.of(context).pop(),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Embedded Video Player
+              Flexible(
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: youtubeId != null
+                      ? YouTubeEmbedPlayer(videoId: youtubeId)
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.network(
+                              movie.backdropUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) => Container(
+                                color: const Color(0xFF1A1A1A),
+                                child: const Center(
+                                  child: Icon(Icons.movie_creation_outlined, color: Colors.white24, size: 48),
+                                ),
+                              ),
+                            ),
+                            Container(color: Colors.black54),
+                            Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.video_library_outlined, color: Color(0xFFE50914), size: 48),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'Trailer đang cập nhật',
+                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  if (movie.trailerUrl != null)
+                                    ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE50914)),
+                                      onPressed: () => _openExternalYouTube(context, movie.trailerUrl!),
+                                      icon: const Icon(Icons.play_circle_fill, color: Colors.white),
+                                      label: const Text('Xem trên YouTube', style: TextStyle(color: Colors.white)),
+                                    ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
-                        child: Icon(
-                          _isPlaying ? Icons.pause : Icons.play_arrow,
-                          color: Colors.white,
-                          size: 36,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 12,
-                    right: 12,
-                    child: GestureDetector(
-                      onTap: () => setState(() => _isMuted = !_isMuted),
-                      child: Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          _isMuted ? Icons.volume_off : Icons.volume_up,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  SliderTheme(
-                    data: SliderThemeData(
-                      trackHeight: 4,
-                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                      activeTrackColor: const Color(0xFFE50914),
-                      inactiveTrackColor: Colors.white24,
-                      thumbColor: const Color(0xFFE50914),
-                      overlayColor: const Color(0xFFE50914).withOpacity(0.2),
+
+              // Footer Info bar
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                color: const Color(0xFF181818),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.star, color: Color(0xFFFFDB3C), size: 14),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${movie.rating} • ${movie.year} • ${movie.durationMinutes} MIN',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ],
                     ),
-                    child: Slider(
-                      value: _currentPosition.clamp(0.0, _totalDuration),
-                      min: 0.0,
-                      max: _totalDuration,
-                      onChanged: (val) {
-                        setState(() {
-                          _currentPosition = val;
-                        });
-                      },
+                    Text(
+                      movie.genres.take(2).join(', '),
+                      style: const TextStyle(color: Colors.white38, fontSize: 11),
                     ),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _formatTime(_currentPosition),
-                        style: const TextStyle(color: Colors.white70, fontSize: 12),
-                      ),
-                      Text(
-                        _formatTime(_totalDuration),
-                        style: const TextStyle(color: Colors.white38, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

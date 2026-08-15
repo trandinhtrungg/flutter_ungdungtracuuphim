@@ -1,55 +1,124 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'home_screen.dart';
 import 'search_screen.dart';
 import 'watchlist_screen.dart';
 
-class MainNavigationScreen extends StatefulWidget {
-  final Set<String> watchlistIds;
-  final Function(String) onToggleWatchlist;
-
-  const MainNavigationScreen({
-    super.key,
-    required this.watchlistIds,
-    required this.onToggleWatchlist,
-  });
+class MainNavigation extends StatefulWidget {
+  const MainNavigation({super.key});
 
   @override
-  State<MainNavigationScreen> createState() => _MainNavigationScreenState();
+  State<MainNavigation> createState() => _MainNavigationState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationState extends State<MainNavigation> {
   int _currentIndex = 0;
+  Set<String> _watchlistIds = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadWatchlist();
+  }
+
+  Future<void> _loadWatchlist() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedList = prefs.getStringList('user_watchlist') ?? [];
+    setState(() {
+      _watchlistIds = savedList.toSet();
+    });
+  }
+
+  Future<void> _toggleWatchlist(String movieId) async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      if (_watchlistIds.contains(movieId)) {
+        _watchlistIds.remove(movieId);
+      } else {
+        _watchlistIds.add(movieId);
+      }
+    });
+    await prefs.setStringList('user_watchlist', _watchlistIds.toList());
+  }
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> screens = [
+    final screens = [
       HomeScreen(
-        watchlistIds: widget.watchlistIds,
-        onToggleWatchlist: widget.onToggleWatchlist,
+        watchlistIds: _watchlistIds,
+        onToggleWatchlist: _toggleWatchlist,
       ),
       SearchScreen(
-        watchlistIds: widget.watchlistIds,
-        onToggleWatchlist: widget.onToggleWatchlist,
+        watchlistIds: _watchlistIds,
+        onToggleWatchlist: _toggleWatchlist,
       ),
       WatchlistScreen(
-        watchlistIds: widget.watchlistIds,
-        onToggleWatchlist: widget.onToggleWatchlist,
+        watchlistIds: _watchlistIds,
+        onToggleWatchlist: _toggleWatchlist,
       ),
     ];
 
     return Scaffold(
-      body: screens[_currentIndex],
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        backgroundColor: const Color(0xFF131313),
-        selectedItemColor: const Color(0xFFE50914),
-        unselectedItemColor: Colors.white38,
-        onTap: (index) => setState(() => _currentIndex = index),
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.search_rounded), label: 'Search'),
-          BottomNavigationBarItem(icon: Icon(Icons.bookmark_rounded), label: 'Watchlist'),
-        ],
+      body: IndexedStack(
+        index: _currentIndex,
+        children: screens,
+      ),
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          backgroundColor: const Color(0xFF131313),
+          indicatorColor: const Color(0xFFE50914).withOpacity(0.2),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return const TextStyle(
+                color: Color(0xFFE50914),
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              );
+            }
+            return const TextStyle(
+              color: Colors.white60,
+              fontSize: 12,
+            );
+          }),
+          iconTheme: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return const IconThemeData(
+                color: Color(0xFFE50914),
+                size: 24,
+              );
+            }
+            return const IconThemeData(
+              color: Colors.white60,
+              size: 24,
+            );
+          }),
+        ),
+        child: NavigationBar(
+          height: 65,
+          selectedIndex: _currentIndex,
+          onDestinationSelected: (index) {
+            setState(() {
+              _currentIndex = index;
+            });
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.explore_outlined),
+              selectedIcon: Icon(Icons.explore),
+              label: 'Explore',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.bookmark_outline),
+              selectedIcon: Icon(Icons.bookmark),
+              label: 'Watchlist',
+            ),
+          ],
+        ),
       ),
     );
   }

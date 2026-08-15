@@ -1,34 +1,81 @@
 import 'package:flutter/material.dart';
+import '../models/movie.dart';
+import '../db/database_helper.dart';
+import '../services/api_service.dart';
+import '../data/mock_movies.dart';
+
+enum ApiStatus { initial, loading, success, error }
 
 class MovieProvider extends ChangeNotifier {
-  final List<String> _watchlistIds = ['m10', 'm17', 'm18', 'm19'];
-  String _selectedGenre = 'All';
-  String _searchQuery = '';
+  List<Movie> _movies = [];
+  List<Movie> _watchlist = [];
+  ApiStatus _apiStatus = ApiStatus.initial;
+  String _errorMessage = '';
 
-  List<String> get watchlistIds => _watchlistIds;
-  String get selectedGenre => _selectedGenre;
-  String get searchQuery => _searchQuery;
+  List<Movie> get movies => _movies;
+  List<Movie> get watchlist => _watchlist;
+  ApiStatus get apiStatus => _apiStatus;
+  String get errorMessage => _errorMessage;
 
-  bool isInWatchlist(String movieId) {
-    return _watchlistIds.contains(movieId);
+  MovieProvider() {
+    _initData();
   }
 
-  void toggleWatchlist(String movieId) {
-    if (_watchlistIds.contains(movieId)) {
-      _watchlistIds.remove(movieId);
-    } else {
-      _watchlistIds.add(movieId);
+  Future<void> _initData() async {
+    _movies = List.from(MOCK_MOVIES);
+    await loadWatchlistFromDb();
+    await fetchApiMovies();
+  }
+
+  // Load Watchlist từ SQLite
+  Future<void> loadWatchlistFromDb() async {
+    _watchlist = await DatabaseHelper.instance.getWatchlist();
+    notifyListeners();
+  }
+
+  // Fetch REST API
+  Future<void> fetchApiMovies() async {
+    _apiStatus = ApiStatus.loading;
+    notifyListeners();
+
+    try {
+      final apiMovies = await ApiService.fetchTrendingMoviesFromAPI();
+      for (var movie in apiMovies) {
+        if (!_movies.any((m) => m.id == movie.id)) {
+          _movies.add(movie);
+        }
+      }
+      _apiStatus = ApiStatus.success;
+    } catch (e) {
+      _apiStatus = ApiStatus.error;
+      _errorMessage = 'Failed to load remote movies: $e';
     }
     notifyListeners();
   }
 
-  void setGenre(String genre) {
-    _selectedGenre = genre;
+  // Toggle Watchlist CRUD SQLite
+  Future<void> toggleWatchlist(Movie movie) async {
+    final isExist = _watchlist.any((m) => m.id == movie.id);
+    if (isExist) {
+      await DatabaseHelper.instance.deleteWatchlist(movie.id);
+      _watchlist.removeWhere((m) => m.id == movie.id);
+    } else {
+      await DatabaseHelper.instance.insertWatchlist(movie);
+      _watchlist.add(movie);
+    }
     notifyListeners();
   }
 
-  void setSearchQuery(String query) {
-    _searchQuery = query;
-    notifyListeners();
+  bool isWatchlisted(String movieId) {
+    return _watchlist.any((m) => m.id == movieId);
+  }
+
+  // Thêm Review cho phim (Update State)
+  void addReview(String movieId, Review review) {
+    final index = _movies.indexWhere((m) => m.id == movieId);
+    if (index != -1) {
+      _movies[index].reviews.insert(0, review);
+      notifyListeners();
+    }
   }
 }

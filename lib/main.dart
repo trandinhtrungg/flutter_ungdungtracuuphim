@@ -1,47 +1,31 @@
 import 'package:flutter/material.dart';
-import 'screens/main_navigation.dart';
+import 'screens/welcome_home_screen.dart';
 
 void main() {
-  runApp(const CinephileApp());
+  runApp(const CinemaPulseApp());
 }
 
-class CinephileApp extends StatefulWidget {
-  const CinephileApp({super.key});
-
-  @override
-  State<CinephileApp> createState() => _CinephileAppState();
-}
-
-class _CinephileAppState extends State<CinephileApp> {
-  final Set<String> _watchlistIds = {'m-hero', 'm10'};
-
-  void _toggleWatchlist(String movieId) {
-    setState(() {
-      if (_watchlistIds.contains(movieId)) {
-        _watchlistIds.remove(movieId);
-      } else {
-        _watchlistIds.add(movieId);
-      }
-    });
-  }
+class CinemaPulseApp extends StatelessWidget {
+  const CinemaPulseApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'CINEPHILE',
+      title: 'Cinema Pulse',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF131313),
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF141414),
         primaryColor: const Color(0xFFE50914),
         colorScheme: const ColorScheme.dark(
           primary: Color(0xFFE50914),
-          surface: Color(0xFF1C1B1B),
+          secondary: Color(0xFFE50914),
+          surface: Color(0xFF1F1F1F),
         ),
+        fontFamily: 'Roboto',
+        useMaterial3: true,
       ),
-      home: MainNavigationScreen(
-        watchlistIds: _watchlistIds,
-        onToggleWatchlist: _toggleWatchlist,
-      ),
+      home: const WelcomeHomeScreen(),
     );
   }
 }
