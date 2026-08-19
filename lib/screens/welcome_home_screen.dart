@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'main_navigation.dart';
+import 'login_screen.dart';
 
 class WelcomeHomeScreen extends StatelessWidget {
   const WelcomeHomeScreen({super.key});
@@ -8,7 +9,7 @@ class WelcomeHomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 1. TÊN THÀNH VIÊN
-    const String memberName = 'Trần Đình Trung';
+    const String memberName = 'NHÓM 9';
     
     // 2. TÊN ĐỀ TÀI & MÔ TẢ
     const String projectName = 'Cinema Pulse - Tra Cứu Phim & Xem Trailer';
@@ -37,9 +38,9 @@ class WelcomeHomeScreen extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.black.withOpacity(0.4),
-                  Colors.black.withOpacity(0.2),
-                  const Color(0xFF0F0F0F).withOpacity(0.75),
+                  Colors.black.withValues(alpha: 0.4),
+                  Colors.black.withValues(alpha: 0.2),
+                  const Color(0xFF0F0F0F).withValues(alpha: 0.75),
                   const Color(0xFF0F0F0F),
                 ],
                 stops: const [0.0, 0.35, 0.7, 1.0],
@@ -57,9 +58,9 @@ class WelcomeHomeScreen extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E1E1E).withOpacity(0.85),
+                      color: const Color(0xFF1E1E1E).withValues(alpha: 0.85),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFE50914).withOpacity(0.5)),
+                      border: Border.all(color: const Color(0xFFE50914).withValues(alpha: 0.5)),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
@@ -67,7 +68,7 @@ class WelcomeHomeScreen extends StatelessWidget {
                         Icon(Icons.movie_creation_rounded, color: Color(0xFFE50914), size: 16),
                         SizedBox(width: 8),
                         Text(
-                          'BÁO CÁO GIỮA KỲ',
+                          'BÁO CÁO CUỐI KÌ',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 11,
@@ -114,15 +115,15 @@ class WelcomeHomeScreen extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF191919).withOpacity(0.92),
+                    color: const Color(0xFF191919).withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: Colors.white.withOpacity(0.12),
+                      color: Colors.white.withValues(alpha: 0.12),
                       width: 1.2,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.8),
+                        color: Colors.black.withValues(alpha: 0.8),
                         blurRadius: 36,
                         offset: const Offset(0, 12),
                       ),
@@ -142,7 +143,7 @@ class WelcomeHomeScreen extends StatelessWidget {
                               borderRadius: BorderRadius.circular(10),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(0xFFE50914).withOpacity(0.4),
+                                  color: const Color(0xFFE50914).withValues(alpha: 0.4),
                                   blurRadius: 10,
                                   offset: const Offset(0, 3),
                                 ),
@@ -194,9 +195,9 @@ class WelcomeHomeScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE50914).withOpacity(0.15),
+                          color: const Color(0xFFE50914).withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: const Color(0xFFE50914).withOpacity(0.4)),
+                          border: Border.all(color: const Color(0xFFE50914).withValues(alpha: 0.4)),
                         ),
                         child: Text(
                           'ĐỀ TÀI: $projectName',
@@ -227,19 +228,19 @@ class WelcomeHomeScreen extends StatelessWidget {
                             backgroundColor: const Color(0xFFE50914),
                             foregroundColor: Colors.white,
                             elevation: 6,
-                            shadowColor: const Color(0xFFE50914).withOpacity(0.5),
+                            shadowColor: const Color(0xFFE50914).withValues(alpha: 0.5),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(28),
                             ),
                           ),
-                          onPressed: () {
-                            Navigator.pushReplacement(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const MainNavigation(),
-                              ),
-                            );
-                          },
+                        onPressed: () {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => const LoginScreen(),
+    ),
+  );
+},
                           child: const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [

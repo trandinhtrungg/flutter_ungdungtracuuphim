@@ -25,7 +25,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filteredMovies = MOCK_MOVIES.where((movie) {
+    final filteredMovies = mockMovies.where((movie) {
       final matchesSearch = movie.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           movie.genres.any((g) => g.toLowerCase().contains(_searchQuery.toLowerCase()));
       final matchesGenre = _selectedGenre == 'All' || movie.genres.contains(_selectedGenre);

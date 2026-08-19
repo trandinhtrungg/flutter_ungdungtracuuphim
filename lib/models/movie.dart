@@ -86,7 +86,7 @@ class Movie {
     required this.posterUrl,
     required this.backdropUrl,
     required this.synopsis,
-    this.trailerUrl,
+     this.trailerUrl = 'https://www.youtube.com/watch?v=TcMBFSGVi1c',
     this.director = '',
     this.writer = '',
     required this.cast,

@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-
+import 'package:provider/provider.dart';
 import '../data/mock_movies.dart';
+import '../services/api_service.dart';
+import '../services/theme_service.dart';
+import '../services/app_localizations.dart';
 import '../models/movie.dart';
 import '../widgets/movie_card.dart';
 import 'movie_details_screen.dart';
@@ -26,15 +29,17 @@ class _HomeScreenState extends State<HomeScreen> {
   int _currentPage = 0;
   Timer? _autoSlideTimer;
 
-  late List<Movie> _heroMovies;
+  List<Movie> _heroMovies = [];
+  List<Movie> _filteredMovies = [];
+  List<Movie> _allMovies = [];
+
+  bool _isLoading = true;
+  String? _errorMessage;
 
   // Thể loại đang chọn
   String _selectedGenre = 'All';
 
-  // Danh sách phim sau khi lọc
-  List<Movie> _filteredMovies = [];
-
-  // Danh sách thể loại
+  // Giữ giao diện filter hiện tại
   final List<String> _genres = [
     'All',
     'Action',
@@ -51,27 +56,47 @@ class _HomeScreenState extends State<HomeScreen> {
 
     _pageController = PageController();
 
-    // ================= HERO MOVIES =================
+    // Lấy dữ liệu thật từ TMDB
+    _loadMovies();
+  }
 
-    _heroMovies = MOCK_MOVIES
-        .where(
-          (movie) =>
-              movie.featured ||
-              movie.popularThisWeek ||
-              movie.nowPlaying,
-        )
-        .take(6)
-        .toList();
+  // =========================================================
+  // LOAD MOVIES FROM TMDB
+  // =========================================================
 
-    if (_heroMovies.isEmpty) {
-      _heroMovies = MOCK_MOVIES.take(5).toList();
+  Future<void> _loadMovies() async {
+    try {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+
+      final movies = await ApiService.getPopularMovies();
+
+      if (!mounted) return;
+
+      setState(() {
+        _allMovies = movies;
+        _filteredMovies = List.from(movies);
+        _heroMovies = movies.take(6).toList();
+        _isLoading = false;
+      });
+
+      _startAutoSlide();
+    } catch (e) {
+      debugPrint('Lỗi tải phim từ TMDB: $e');
+
+      if (!mounted) return;
+
+      final List<Movie> fallbackMovies = List<Movie>.from(mockMovies);
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'TMDB API lỗi hoặc chưa cấu hình. Đang dùng dữ liệu offline.';
+        _allMovies = fallbackMovies;
+        _filteredMovies = List<Movie>.from(fallbackMovies);
+        _heroMovies = fallbackMovies.take(6).toList();
+      });
     }
-
-    // Danh sách ban đầu
-    _filteredMovies = List.from(MOCK_MOVIES);
-
-    // Tự động chuyển banner
-    _startAutoSlide();
   }
 
   // =========================================================
@@ -107,14 +132,17 @@ class _HomeScreenState extends State<HomeScreen> {
       _selectedGenre = genre;
 
       if (genre == 'All') {
-        _filteredMovies = List.from(MOCK_MOVIES);
-      } else {
-        _filteredMovies = MOCK_MOVIES.where(
-          (movie) => movie.genres.any(
-            (g) => g.toLowerCase() == genre.toLowerCase(),
-          ),
-        ).toList();
+        _filteredMovies = List.from(_allMovies);
+        return;
       }
+
+      _filteredMovies = _allMovies.where((movie) {
+        return movie.genres.any(
+          (g) => g.toLowerCase().contains(
+                genre.toLowerCase(),
+              ),
+        );
+      }).toList();
     });
   }
 
@@ -138,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // =========================================================
-  // SEARCH
+  // SEARCH TMDB
   // =========================================================
 
   void _showSearchDialog() {
@@ -149,14 +177,17 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (dialogContext) {
         List<Movie> results = [];
+        bool searching = false;
 
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              backgroundColor: const Color(0xFF1C1C1C),
+              backgroundColor: Theme.of(context).colorScheme.surface,
               title: const Text(
                 'Search Movies',
-                style: TextStyle(color: Colors.white),
+                style: TextStyle(
+                  color: Colors.white,
+                ),
               ),
               content: SizedBox(
                 width: 450,
@@ -179,29 +210,53 @@ class _HomeScreenState extends State<HomeScreen> {
                           color: Colors.red,
                         ),
                         filled: true,
-                        fillColor: const Color(0xFF2A2A2A),
+                        fillColor:
+                            const Color(0xFF2A2A2A),
                         border: OutlineInputBorder(
                           borderRadius:
                               BorderRadius.circular(10),
                           borderSide: BorderSide.none,
                         ),
                       ),
-                      onChanged: (value) {
-                        final query = value.toLowerCase();
+
+                      // Tìm phim thật trên TMDB
+                      onChanged: (value) async {
+                        if (value.trim().isEmpty) {
+                          setDialogState(() {
+                            results = [];
+                            searching = false;
+                          });
+                          return;
+                        }
 
                         setDialogState(() {
-                          results = MOCK_MOVIES.where(
-                            (movie) => movie.title
-                                .toLowerCase()
-                                .contains(query),
-                          ).toList();
+                          searching = true;
+                        });
+
+                        final searchResults =
+                            await ApiService.searchMovies(
+                          value.trim(),
+                        );
+
+                        if (!context.mounted) return;
+
+                        setDialogState(() {
+                          results = searchResults;
+                          searching = false;
                         });
                       },
                     ),
 
                     const SizedBox(height: 16),
 
-                    if (controller.text.isNotEmpty)
+                    if (searching)
+                      const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: CircularProgressIndicator(
+                          color: Colors.red,
+                        ),
+                      )
+                    else if (controller.text.isNotEmpty)
                       SizedBox(
                         height: 250,
                         child: results.isEmpty
@@ -209,7 +264,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 child: Text(
                                   'No movies found',
                                   style: TextStyle(
-                                    color: Colors.white54,
+                                    color:
+                                        Colors.white54,
                                   ),
                                 ),
                               )
@@ -221,8 +277,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       results[index];
 
                                   return ListTile(
-                                    leading:
-                                        ClipRRect(
+                                    leading: ClipRRect(
                                       borderRadius:
                                           BorderRadius
                                               .circular(6),
@@ -241,7 +296,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                             width: 45,
                                             height: 65,
                                             color:
-                                                Colors.grey,
+                                                Colors
+                                                    .grey,
                                             child:
                                                 const Icon(
                                               Icons.movie,
@@ -260,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ),
                                     ),
                                     subtitle: Text(
-                                      '${movie.year} • ⭐ ${movie.rating}',
+                                      '${movie.year} • ⭐ ${movie.rating.toStringAsFixed(1)}',
                                       style:
                                           const TextStyle(
                                         color:
@@ -299,7 +355,7 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF1C1C1C),
+          backgroundColor: Theme.of(context).colorScheme.surface,
           title: const Row(
             children: [
               Icon(
@@ -309,7 +365,9 @@ class _HomeScreenState extends State<HomeScreen> {
               SizedBox(width: 8),
               Text(
                 'Notifications',
-                style: TextStyle(color: Colors.white),
+                style: TextStyle(
+                  color: Colors.white,
+                ),
               ),
             ],
           ),
@@ -323,11 +381,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 title: Text(
                   'New movie added',
-                  style: TextStyle(color: Colors.white),
+                  style: TextStyle(
+                    color: Colors.white,
+                  ),
                 ),
                 subtitle: Text(
                   'Check out the latest movies now.',
-                  style: TextStyle(color: Colors.white54),
+                  style: TextStyle(
+                    color: Colors.white54,
+                  ),
                 ),
               ),
               Divider(color: Colors.white12),
@@ -338,11 +400,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 title: Text(
                   'Popular this week',
-                  style: TextStyle(color: Colors.white),
+                  style: TextStyle(
+                    color: Colors.white,
+                  ),
                 ),
                 subtitle: Text(
                   'Discover movies everyone is watching.',
-                  style: TextStyle(color: Colors.white54),
+                  style: TextStyle(
+                    color: Colors.white54,
+                  ),
                 ),
               ),
               Divider(color: Colors.white12),
@@ -353,11 +419,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 title: Text(
                   'Recommended for you',
-                  style: TextStyle(color: Colors.white),
+                  style: TextStyle(
+                    color: Colors.white,
+                  ),
                 ),
                 subtitle: Text(
                   'We found movies you might like.',
-                  style: TextStyle(color: Colors.white54),
+                  style: TextStyle(
+                    color: Colors.white54,
+                  ),
                 ),
               ),
             ],
@@ -367,7 +437,9 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => Navigator.pop(context),
               child: const Text(
                 'Close',
-                style: TextStyle(color: Colors.red),
+                style: TextStyle(
+                  color: Colors.red,
+                ),
               ),
             ),
           ],
@@ -382,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildDrawer() {
     return Drawer(
-      backgroundColor: const Color(0xFF181818),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       child: SafeArea(
         child: Column(
           children: [
@@ -416,8 +488,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 Icons.home,
                 color: Colors.white,
               ),
-              title: const Text(
-                'Home',
+              title: Text(
+                context.read<AppLanguage>().translate('home'),
                 style: TextStyle(
                   color: Colors.white,
                 ),
@@ -432,8 +504,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 Icons.search,
                 color: Colors.white,
               ),
-              title: const Text(
-                'Search',
+              title: Text(
+                context.read<AppLanguage>().translate('search'),
                 style: TextStyle(
                   color: Colors.white,
                 ),
@@ -449,8 +521,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 Icons.bookmark,
                 color: Colors.white,
               ),
-              title: const Text(
-                'My Watchlist',
+              title: Text(
+                context.read<AppLanguage>().translate('watchlist'),
                 style: TextStyle(
                   color: Colors.white,
                 ),
@@ -465,8 +537,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 Icons.notifications,
                 color: Colors.white,
               ),
-              title: const Text(
-                'Notifications',
+              title: Text(
+                context.read<AppLanguage>().translate('notifications'),
                 style: TextStyle(
                   color: Colors.white,
                 ),
@@ -499,29 +571,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final nowPlaying = _filteredMovies
-        .where((movie) => movie.nowPlaying)
-        .toList();
+    context.watch<AppLanguage>();
+    final nowPlaying = _filteredMovies;
 
-    final popular = _filteredMovies
-        .where((movie) => movie.popularThisWeek)
-        .toList();
+    final popular = _filteredMovies;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF131313),
-
-      // =====================================================
-      // DRAWER
-      // =====================================================
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
 
       drawer: _buildDrawer(),
 
-      // =====================================================
-      // APP BAR
-      // =====================================================
-
       appBar: AppBar(
-        backgroundColor: const Color(0xFF18171B),
         elevation: 0,
 
         leading: Builder(
@@ -548,7 +608,36 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
 
         actions: [
-          // SEARCH
+          Consumer<AppLanguage>(
+            builder: (context, language, _) => TextButton(
+              onPressed: language.toggleLanguage,
+              child: Text(
+                language.isVietnamese ? 'EN' : 'VI',
+                style: const TextStyle(
+                  color: Colors.red,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+
+          // NÚT CHUYỂN ĐỔI SÁNG / TỐI (THEME MO
+          Consumer<ThemeProvider>(
+            builder: (context, themeProvider, _) {
+              return IconButton(
+                icon: Icon(
+                  themeProvider.isDarkMode 
+                      ? Icons.light_mode_outlined 
+                      : Icons.dark_mode_outlined,
+                  color: Colors.red,
+                ),
+                onPressed: () {
+                  themeProvider.toggleTheme(!themeProvider.isDarkMode);
+                },
+              );
+            },
+          ),
+
           IconButton(
             icon: const Icon(
               Icons.search,
@@ -557,7 +646,6 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: _showSearchDialog,
           ),
 
-          // NOTIFICATION
           IconButton(
             icon: const Icon(
               Icons.notifications_none,
@@ -574,807 +662,911 @@ class _HomeScreenState extends State<HomeScreen> {
       // BODY
       // =====================================================
 
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment:
-              CrossAxisAlignment.start,
-          children: [
-            // =================================================
-            // HERO BANNER
-            // =================================================
-
-            SizedBox(
-              height: 480,
-              width: double.infinity,
-              child: Stack(
-                children: [
-                  PageView.builder(
-                    controller: _pageController,
-                    itemCount: _heroMovies.length,
-
-                    onPageChanged: (index) {
-                      setState(() {
-                        _currentPage = index;
-                      });
-                    },
-
-                    itemBuilder:
-                        (context, index) {
-                      final movie =
-                          _heroMovies[index];
-
-                      return Stack(
-                        fit: StackFit.expand,
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: Colors.red,
+              ),
+            )
+          : _errorMessage != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.cloud_off,
+                        color: Colors.white54,
+                        size: 60,
+                      ),
+                      const SizedBox(height: 15),
+                      Text(
+                        _errorMessage!,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                        ),
+                      ),
+                      const SizedBox(height: 15),
+                      ElevatedButton(
+                        onPressed: _loadMovies,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor:
+                              Colors.red,
+                        ),
+                        child: const Text(
+                          'Thử lại',
+                          style: TextStyle(
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : _allMovies.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'Không có phim',
+                        style: TextStyle(
+                          color: Colors.white54,
+                        ),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment:
+                            CrossAxisAlignment.start,
                         children: [
-                          // BACKDROP
-                          Image.network(
-                            movie.backdropUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder:
-                                (
-                              context,
-                              error,
-                              stackTrace,
-                            ) {
-                              return Container(
-                                color: const Color(
-                                  0xFF1C1B1B,
-                                ),
-                                child:
-                                    const Center(
-                                  child: Icon(
-                                    Icons.movie,
-                                    size: 64,
-                                    color:
-                                        Colors.white24,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
 
-                          // GRADIENT
-                          Container(
-                            decoration:
-                                const BoxDecoration(
-                              gradient:
-                                  LinearGradient(
-                                begin:
-                                    Alignment.topCenter,
-                                end:
-                                    Alignment.bottomCenter,
-                                colors: [
-                                  Colors.black45,
-                                  Colors.transparent,
-                                  Color(0xAA131313),
-                                  Color(0xFF131313),
-                                ],
-                                stops: [
-                                  0.0,
-                                  0.3,
-                                  0.7,
-                                  1.0,
-                                ],
-                              ),
-                            ),
-                          ),
+                          // =================================================
+                          // HERO BANNER
+                          // =================================================
 
-                          // MOVIE INFORMATION
-                          Positioned(
-                            bottom: 45,
-                            left: 20,
-                            right: 20,
-                            child: Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment
-                                      .start,
+                          SizedBox(
+                            height: 480,
+                            width: double.infinity,
+                            child: Stack(
                               children: [
-                                // GENRES
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  children: movie
-                                      .genres
-                                      .map(
-                                        (genre) =>
-                                            Container(
-                                          padding:
-                                              const EdgeInsets
-                                                  .symmetric(
-                                            horizontal:
-                                                10,
-                                            vertical: 5,
-                                          ),
-                                          decoration:
-                                              BoxDecoration(
-                                            color: Colors
-                                                .white
-                                                .withOpacity(
-                                                    0.18),
-                                            borderRadius:
-                                                BorderRadius
-                                                    .circular(
-                                                        6),
-                                          ),
-                                          child: Text(
-                                            genre,
-                                            style:
-                                                const TextStyle(
+
+                                PageView.builder(
+                                  controller:
+                                      _pageController,
+                                  itemCount:
+                                      _heroMovies.length,
+
+                                  onPageChanged: (index) {
+                                    setState(() {
+                                      _currentPage =
+                                          index;
+                                    });
+                                  },
+
+                                  itemBuilder:
+                                      (context, index) {
+                                    final movie =
+                                        _heroMovies[index];
+
+                                    return Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+
+                                        // BACKDROP
+                                        Image.network(
+                                          movie.backdropUrl,
+                                          fit: BoxFit.cover,
+                                          errorBuilder:
+                                              (
+                                            context,
+                                            error,
+                                            stackTrace,
+                                          ) {
+                                            return Container(
                                               color:
-                                                  Colors
-                                                      .white,
-                                              fontSize:
-                                                  11,
-                                              fontWeight:
-                                                  FontWeight
-                                                      .bold,
+                                                  const Color(
+                                                0xFF1C1B1B,
+                                              ),
+                                              child:
+                                                  const Center(
+                                                child: Icon(
+                                                  Icons.movie,
+                                                  size: 64,
+                                                  color: Colors
+                                                      .white24,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+
+                                        // GRADIENT
+                                        Container(
+                                          decoration:
+                                              const BoxDecoration(
+                                            gradient:
+                                                LinearGradient(
+                                              begin: Alignment
+                                                  .topCenter,
+                                              end: Alignment
+                                                  .bottomCenter,
+                                              colors: [
+                                                Colors.black45,
+                                                Colors.transparent,
+                                                Color(
+                                                    0xAA131313),
+                                                Color(
+                                                    0xFF131313),
+                                              ],
+                                              stops: [
+                                                0.0,
+                                                0.3,
+                                                0.7,
+                                                1.0,
+                                              ],
                                             ),
                                           ),
                                         ),
-                                      )
-                                      .toList(),
+
+                                        // MOVIE INFORMATION
+                                        Positioned(
+                                          bottom: 45,
+                                          left: 20,
+                                          right: 20,
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment
+                                                    .start,
+                                            children: [
+
+                                              // GENRES
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 4,
+                                                children: movie
+                                                    .genres
+                                                    .map(
+                                                      (
+                                                        genre,
+                                                      ) =>
+                                                          Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal:
+                                                              10,
+                                                          vertical:
+                                                              5,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: Colors
+                                                              .white
+                                                              .withValues(
+                                                            alpha:
+                                                                0.18,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(
+                                                            6,
+                                                          ),
+                                                        ),
+                                                        child:
+                                                            Text(
+                                                          genre,
+                                                          style:
+                                                              const TextStyle(
+                                                            color:
+                                                                Colors.white,
+                                                            fontSize:
+                                                                11,
+                                                            fontWeight:
+                                                                FontWeight.bold,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    )
+                                                    .toList(),
+                                              ),
+
+                                              const SizedBox(
+                                                height: 10,
+                                              ),
+
+                                              // TITLE
+                                              Text(
+                                                movie.title,
+                                                maxLines: 2,
+                                                overflow:
+                                                    TextOverflow
+                                                        .ellipsis,
+                                                style:
+                                                    const TextStyle(
+                                                  color:
+                                                      Colors.white,
+                                                  fontSize:
+                                                      30,
+                                                  fontWeight:
+                                                      FontWeight
+                                                          .w900,
+                                                ),
+                                              ),
+
+                                              const SizedBox(
+                                                height: 8,
+                                              ),
+
+                                              // YEAR / DURATION / RATING
+                                              Row(
+                                                children: [
+                                                  Text(
+                                                    '${movie.year}',
+                                                    style:
+                                                        const TextStyle(
+                                                      color: Colors
+                                                          .white70,
+                                                    ),
+                                                  ),
+
+                                                  const SizedBox(
+                                                    width: 10,
+                                                  ),
+
+                                                  const Text(
+                                                    '•',
+                                                    style:
+                                                        TextStyle(
+                                                      color: Colors
+                                                          .white54,
+                                                    ),
+                                                  ),
+
+                                                  const SizedBox(
+                                                    width: 10,
+                                                  ),
+
+                                                  Text(
+                                                    '${movie.durationMinutes} MIN',
+                                                    style:
+                                                        const TextStyle(
+                                                      color: Colors
+                                                          .white70,
+                                                    ),
+                                                  ),
+
+                                                  const SizedBox(
+                                                    width: 10,
+                                                  ),
+
+                                                  const Text(
+                                                    '•',
+                                                    style:
+                                                        TextStyle(
+                                                      color: Colors
+                                                          .white54,
+                                                    ),
+                                                  ),
+
+                                                  const SizedBox(
+                                                    width: 10,
+                                                  ),
+
+                                                  const Icon(
+                                                    Icons.star,
+                                                    color: Colors
+                                                        .yellow,
+                                                    size: 17,
+                                                  ),
+
+                                                  const SizedBox(
+                                                    width: 4,
+                                                  ),
+
+                                                  Text(
+                                                    movie.rating
+                                                        .toStringAsFixed(
+                                                      1,
+                                                    ),
+                                                    style:
+                                                        const TextStyle(
+                                                      color: Colors
+                                                          .white,
+                                                      fontWeight:
+                                                          FontWeight
+                                                              .bold,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+
+                                              const SizedBox(
+                                                height: 14,
+                                              ),
+
+                                              // BUTTONS
+                                              Row(
+                                                children: [
+
+                                                  // PLAY NOW
+                                                  ElevatedButton
+                                                      .icon(
+                                                    style:
+                                                        ElevatedButton
+                                                            .styleFrom(
+                                                      backgroundColor:
+                                                          const Color(
+                                                        0xFFE50914,
+                                                      ),
+                                                      padding:
+                                                          const EdgeInsets
+                                                              .symmetric(
+                                                        horizontal:
+                                                            22,
+                                                        vertical:
+                                                            13,
+                                                      ),
+                                                      shape:
+                                                          RoundedRectangleBorder(
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(
+                                                          8,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    onPressed:
+                                                        () {
+                                                      _openMovieDetails(
+                                                        movie,
+                                                      );
+                                                    },
+                                                    icon:
+                                                        const Icon(
+                                                      Icons
+                                                          .play_arrow,
+                                                      color: Colors
+                                                          .white,
+                                                    ),
+                                                    label:
+                                                        const Text(
+                                                      'Play Now',
+                                                      style:
+                                                          TextStyle(
+                                                        color:
+                                                            Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                      ),
+                                                    ),
+                                                  ),
+
+                                                  const SizedBox(
+                                                    width: 10,
+                                                  ),
+
+                                                  // DETAILS
+                                                  OutlinedButton
+                                                      .icon(
+                                                    style:
+                                                        OutlinedButton
+                                                            .styleFrom(
+                                                      foregroundColor:
+                                                          Colors.white,
+                                                      side:
+                                                          const BorderSide(
+                                                        color: Colors
+                                                            .white30,
+                                                      ),
+                                                      padding:
+                                                          const EdgeInsets
+                                                              .symmetric(
+                                                        horizontal:
+                                                            18,
+                                                        vertical:
+                                                            13,
+                                                      ),
+                                                      shape:
+                                                          RoundedRectangleBorder(
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(
+                                                          8,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    onPressed:
+                                                        () {
+                                                      _openMovieDetails(
+                                                        movie,
+                                                      );
+                                                    },
+                                                    icon:
+                                                        const Icon(
+                                                      Icons
+                                                          .info_outline,
+                                                      size: 20,
+                                                    ),
+                                                    label:
+                                                        const Text(
+                                                      'Details',
+                                                    ),
+                                                  ),
+
+                                                  const SizedBox(
+                                                    width: 10,
+                                                  ),
+
+                                                  // BOOKMARK
+                                                  IconButton(
+                                                    style:
+                                                        IconButton
+                                                            .styleFrom(
+                                                      backgroundColor:
+                                                          Colors
+                                                              .white12,
+                                                    ),
+                                                    icon: Icon(
+                                                      widget
+                                                              .watchlistIds
+                                                              .contains(
+                                                        movie.id,
+                                                      )
+                                                          ? Icons
+                                                              .bookmark
+                                                          : Icons
+                                                              .bookmark_border,
+                                                      color: widget
+                                                              .watchlistIds
+                                                              .contains(
+                                                        movie.id,
+                                                      )
+                                                          ? const Color(
+                                                              0xFFE50914,
+                                                            )
+                                                          : Colors
+                                                              .white,
+                                                    ),
+                                                    onPressed:
+                                                        () {
+                                                      widget
+                                                          .onToggleWatchlist(
+                                                        movie.id,
+                                                      );
+                                                    },
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
                                 ),
 
-                                const SizedBox(
-                                  height: 10,
-                                ),
+                                // LEFT BUTTON
+                                Positioned(
+                                  left: 8,
+                                  top: 200,
+                                  child: IconButton(
+                                    style: IconButton
+                                        .styleFrom(
+                                      backgroundColor:
+                                          Colors.black54,
+                                    ),
+                                    icon:
+                                        const Icon(
+                                      Icons.chevron_left,
+                                      color:
+                                          Colors.white,
+                                      size: 30,
+                                    ),
+                                    onPressed: () {
+                                      if (_heroMovies
+                                          .isEmpty) {
+                                        return;
+                                      }
 
-                                // TITLE
-                                Text(
-                                  movie.title,
-                                  maxLines: 2,
-                                  overflow:
-                                      TextOverflow
-                                          .ellipsis,
-                                  style:
-                                      const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 30,
-                                    fontWeight:
-                                        FontWeight.w900,
+                                      final previous =
+                                          (_currentPage -
+                                                  1 +
+                                              _heroMovies
+                                                  .length) %
+                                          _heroMovies.length;
+
+                                      _pageController
+                                          .animateToPage(
+                                        previous,
+                                        duration:
+                                            const Duration(
+                                          milliseconds:
+                                              500,
+                                        ),
+                                        curve: Curves
+                                            .easeInOut,
+                                      );
+                                    },
                                   ),
                                 ),
 
-                                const SizedBox(
-                                  height: 8,
-                                ),
-
-                                // YEAR / DURATION / RATING
-                                Row(
-                                  children: [
-                                    Text(
-                                      '${movie.year}',
-                                      style:
-                                          const TextStyle(
-                                        color: Colors
-                                            .white70,
-                                      ),
+                                // RIGHT BUTTON
+                                Positioned(
+                                  right: 8,
+                                  top: 200,
+                                  child: IconButton(
+                                    style: IconButton
+                                        .styleFrom(
+                                      backgroundColor:
+                                          Colors.black54,
                                     ),
-                                    const SizedBox(
-                                      width: 10,
-                                    ),
-                                    const Text(
-                                      '•',
-                                      style:
-                                          TextStyle(
-                                        color: Colors
-                                            .white54,
-                                      ),
-                                    ),
-                                    const SizedBox(
-                                      width: 10,
-                                    ),
-                                    Text(
-                                      '${movie.durationMinutes} MIN',
-                                      style:
-                                          const TextStyle(
-                                        color: Colors
-                                            .white70,
-                                      ),
-                                    ),
-                                    const SizedBox(
-                                      width: 10,
-                                    ),
-                                    const Text(
-                                      '•',
-                                      style:
-                                          TextStyle(
-                                        color: Colors
-                                            .white54,
-                                      ),
-                                    ),
-                                    const SizedBox(
-                                      width: 10,
-                                    ),
-                                    const Icon(
-                                      Icons.star,
+                                    icon:
+                                        const Icon(
+                                      Icons.chevron_right,
                                       color:
-                                          Colors.yellow,
-                                      size: 17,
+                                          Colors.white,
+                                      size: 30,
                                     ),
-                                    const SizedBox(
-                                      width: 4,
-                                    ),
-                                    Text(
-                                      movie.rating
-                                          .toString(),
-                                      style:
-                                          const TextStyle(
-                                        color: Colors
-                                            .white,
-                                        fontWeight:
-                                            FontWeight.bold,
-                                      ),
-                                    ),
-                                  ],
+                                    onPressed: () {
+                                      if (_heroMovies
+                                          .isEmpty) {
+                                        return;
+                                      }
+
+                                      final next =
+                                          (_currentPage +
+                                                  1) %
+                                          _heroMovies.length;
+
+                                      _pageController
+                                          .animateToPage(
+                                        next,
+                                        duration:
+                                            const Duration(
+                                          milliseconds:
+                                              500,
+                                        ),
+                                        curve: Curves
+                                            .easeInOut,
+                                      );
+                                    },
+                                  ),
                                 ),
 
-                                const SizedBox(
-                                  height: 14,
-                                ),
-
-                                // BUTTONS
-                                Row(
-                                  children: [
-                                    // PLAY NOW
-                                    ElevatedButton.icon(
-                                      style:
-                                          ElevatedButton
-                                              .styleFrom(
-                                        backgroundColor:
-                                            const Color(
-                                                0xFFE50914),
-                                        padding:
-                                            const EdgeInsets
-                                                .symmetric(
-                                          horizontal:
-                                              22,
-                                          vertical: 13,
-                                        ),
-                                        shape:
-                                            RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius
-                                                  .circular(
-                                                      8),
-                                        ),
-                                      ),
-                                      onPressed: () {
-                                        _openMovieDetails(
-                                            movie);
-                                      },
-                                      icon: const Icon(
-                                        Icons
-                                            .play_arrow,
-                                        color:
-                                            Colors.white,
-                                      ),
-                                      label:
-                                          const Text(
-                                        'Play Now',
-                                        style:
-                                            TextStyle(
-                                          color:
-                                              Colors
-                                                  .white,
-                                          fontWeight:
-                                              FontWeight
-                                                  .bold,
-                                        ),
-                                      ),
-                                    ),
-
-                                    const SizedBox(
-                                      width: 10,
-                                    ),
-
-                                    // DETAILS
-                                    OutlinedButton.icon(
-                                      style:
-                                          OutlinedButton
-                                              .styleFrom(
-                                        foregroundColor:
-                                            Colors.white,
-                                        side:
-                                            const BorderSide(
-                                          color: Colors
-                                              .white30,
-                                        ),
-                                        padding:
-                                            const EdgeInsets
-                                                .symmetric(
-                                          horizontal:
-                                              18,
-                                          vertical: 13,
-                                        ),
-                                        shape:
-                                            RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius
-                                                  .circular(
-                                                      8),
-                                        ),
-                                      ),
-                                      onPressed: () {
-                                        _openMovieDetails(
-                                            movie);
-                                      },
-                                      icon: const Icon(
-                                        Icons
-                                            .info_outline,
-                                        size: 20,
-                                      ),
-                                      label:
-                                          const Text(
-                                        'Details',
-                                      ),
-                                    ),
-
-                                    const SizedBox(
-                                      width: 10,
-                                    ),
-
-                                    // BOOKMARK
-                                    IconButton(
-                                      style:
-                                          IconButton
-                                              .styleFrom(
-                                        backgroundColor:
-                                            Colors
-                                                .white12,
-                                      ),
-                                      icon: Icon(
-                                        widget
-                                                .watchlistIds
-                                                .contains(
-                                                    movie
-                                                        .id)
-                                            ? Icons
-                                                .bookmark
-                                            : Icons
-                                                .bookmark_border,
-                                        color: widget
-                                                .watchlistIds
-                                                .contains(
-                                                    movie
-                                                        .id)
-                                            ? const Color(
-                                                0xFFE50914)
-                                            : Colors.white,
-                                      ),
-                                      onPressed: () {
-                                        widget
-                                            .onToggleWatchlist(
-                                                movie.id);
+                                // PAGE INDICATORS
+                                Positioned(
+                                  bottom: 15,
+                                  left: 0,
+                                  right: 0,
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment
+                                            .center,
+                                    children:
+                                        List.generate(
+                                      _heroMovies.length,
+                                      (index) {
+                                        return AnimatedContainer(
+                                          duration:
+                                              const Duration(
+                                            milliseconds:
+                                                300,
+                                          ),
+                                          margin:
+                                              const EdgeInsets
+                                                  .symmetric(
+                                            horizontal: 4,
+                                          ),
+                                          width:
+                                              _currentPage ==
+                                                      index
+                                                  ? 24
+                                                  : 8,
+                                          height: 8,
+                                          decoration:
+                                              BoxDecoration(
+                                            color:
+                                                _currentPage ==
+                                                        index
+                                                    ? const Color(
+                                                        0xFFE50914,
+                                                      )
+                                                    : Colors
+                                                        .white24,
+                                            borderRadius:
+                                                BorderRadius
+                                                    .circular(
+                                              5,
+                                            ),
+                                          ),
+                                        );
                                       },
                                     ),
-                                  ],
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                        ],
-                      );
-                    },
-                  ),
 
-                  // =================================================
-                  // LEFT BUTTON
-                  // =================================================
+                          // =================================================
+                          // GENRE FILTER
+                          // =================================================
 
-                  Positioned(
-                    left: 8,
-                    top: 200,
-                    child: IconButton(
-                      style: IconButton
-                          .styleFrom(
-                        backgroundColor:
-                            Colors.black54,
-                      ),
-                      icon: const Icon(
-                        Icons.chevron_left,
-                        color: Colors.white,
-                        size: 30,
-                      ),
-                      onPressed: () {
-                        if (_heroMovies.isEmpty)
-                          return;
-
-                        final previous =
-                            (_currentPage -
-                                    1 +
-                                    _heroMovies
-                                        .length) %
-                                _heroMovies.length;
-
-                        _pageController.animateToPage(
-                          previous,
-                          duration:
-                              const Duration(
-                            milliseconds: 500,
-                          ),
-                          curve:
-                              Curves.easeInOut,
-                        );
-                      },
-                    ),
-                  ),
-
-                  // =================================================
-                  // RIGHT BUTTON
-                  // =================================================
-
-                  Positioned(
-                    right: 8,
-                    top: 200,
-                    child: IconButton(
-                      style: IconButton
-                          .styleFrom(
-                        backgroundColor:
-                            Colors.black54,
-                      ),
-                      icon: const Icon(
-                        Icons.chevron_right,
-                        color: Colors.white,
-                        size: 30,
-                      ),
-                      onPressed: () {
-                        if (_heroMovies.isEmpty)
-                          return;
-
-                        final next =
-                            (_currentPage + 1) %
-                                _heroMovies.length;
-
-                        _pageController.animateToPage(
-                          next,
-                          duration:
-                              const Duration(
-                            milliseconds: 500,
-                          ),
-                          curve:
-                              Curves.easeInOut,
-                        );
-                      },
-                    ),
-                  ),
-
-                  // =================================================
-                  // PAGE INDICATORS
-                  // =================================================
-
-                  Positioned(
-                    bottom: 15,
-                    left: 0,
-                    right: 0,
-                    child: Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.center,
-                      children:
-                          List.generate(
-                        _heroMovies.length,
-                        (index) {
-                          return AnimatedContainer(
-                            duration:
-                                const Duration(
-                              milliseconds: 300,
+                          Padding(
+                            padding:
+                                const EdgeInsets.only(
+                              top: 20,
+                              bottom: 15,
                             ),
-                            margin:
-                                const EdgeInsets
-                                    .symmetric(
-                              horizontal: 4,
-                            ),
-                            width:
-                                _currentPage ==
-                                        index
-                                    ? 24
-                                    : 8,
-                            height: 8,
-                            decoration:
-                                BoxDecoration(
-                              color:
-                                  _currentPage ==
-                                          index
-                                      ? const Color(
-                                          0xFFE50914)
-                                      : Colors
-                                          .white24,
-                              borderRadius:
-                                  BorderRadius
-                                      .circular(
-                                5,
+                            child: SizedBox(
+                              height: 48,
+                              child: ListView.builder(
+                                scrollDirection:
+                                    Axis.horizontal,
+                                padding:
+                                    const EdgeInsets
+                                        .symmetric(
+                                  horizontal: 16,
+                                ),
+                                itemCount:
+                                    _genres.length,
+                                itemBuilder:
+                                    (context, index) {
+                                  final genre =
+                                      _genres[index];
+
+                                  final selected =
+                                      _selectedGenre ==
+                                          genre;
+
+                                  return GestureDetector(
+                                    onTap: () {
+                                      _filterByGenre(
+                                        genre,
+                                      );
+                                    },
+                                    child:
+                                        AnimatedContainer(
+                                      duration:
+                                          const Duration(
+                                        milliseconds: 200,
+                                      ),
+                                      margin:
+                                          const EdgeInsets
+                                              .only(
+                                        right: 10,
+                                      ),
+                                      padding:
+                                          const EdgeInsets
+                                              .symmetric(
+                                        horizontal: 20,
+                                        vertical: 12,
+                                      ),
+                                      decoration:
+                                          BoxDecoration(
+                                        color: selected
+                                            ? const Color(
+                                                0xFFE50914,
+                                              )
+                                            : const Color(
+                                                0xFF202020,
+                                              ),
+                                        borderRadius:
+                                            BorderRadius
+                                                .circular(
+                                          25,
+                                        ),
+                                        border:
+                                            Border.all(
+                                          color: selected
+                                              ? const Color(
+                                                  0xFFE50914,
+                                                )
+                                              : Colors
+                                                  .white12,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        genre,
+                                        style: TextStyle(
+                                          color:
+                                              Colors.white,
+                                          fontWeight: selected
+                                              ? FontWeight.bold
+                                              : FontWeight
+                                                  .normal,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
                             ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // =================================================
-            // GENRE FILTER
-            // =================================================
-
-            Padding(
-              padding:
-                  const EdgeInsets.only(
-                top: 20,
-                bottom: 15,
-              ),
-              child: SizedBox(
-                height: 48,
-                child: ListView.builder(
-                  scrollDirection:
-                      Axis.horizontal,
-                  padding:
-                      const EdgeInsets.symmetric(
-                    horizontal: 16,
-                  ),
-                  itemCount:
-                      _genres.length,
-                  itemBuilder:
-                      (context, index) {
-                    final genre =
-                        _genres[index];
-
-                    final selected =
-                        _selectedGenre ==
-                            genre;
-
-                    return GestureDetector(
-                      onTap: () {
-                        _filterByGenre(
-                            genre);
-                      },
-                      child: AnimatedContainer(
-                        duration:
-                            const Duration(
-                          milliseconds: 200,
-                        ),
-                        margin:
-                            const EdgeInsets
-                                .only(
-                          right: 10,
-                        ),
-                        padding:
-                            const EdgeInsets
-                                .symmetric(
-                          horizontal: 20,
-                          vertical: 12,
-                        ),
-                        decoration:
-                            BoxDecoration(
-                          color: selected
-                              ? const Color(
-                                  0xFFE50914)
-                              : const Color(
-                                  0xFF202020),
-                          borderRadius:
-                              BorderRadius
-                                  .circular(
-                            25,
                           ),
-                          border: Border.all(
-                            color: selected
-                                ? const Color(
-                                    0xFFE50914)
-                                : Colors
-                                    .white12,
+
+                          // =================================================
+                          // NOW PLAYING
+                          // =================================================
+
+                          Padding(
+                            padding:
+                                const EdgeInsets
+                                    .symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              mainAxisAlignment:
+                                  MainAxisAlignment
+                                      .spaceBetween,
+                              children: [
+                                const Text(
+                                  'Now Playing',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 21,
+                                    fontWeight:
+                                        FontWeight.bold,
+                                  ),
+                                ),
+
+                                TextButton(
+                                  onPressed: () {
+                                    setState(() {
+                                      _selectedGenre =
+                                          'All';
+                                      _filteredMovies =
+                                          List.from(
+                                        _allMovies,
+                                      );
+                                    });
+                                  },
+                                  child: const Text(
+                                    'See All',
+                                    style: TextStyle(
+                                      color: Colors.red,
+                                      fontWeight:
+                                          FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          genre,
-                          style:
-                              TextStyle(
-                            color: Colors.white,
-                            fontWeight:
-                                selected
-                                    ? FontWeight
-                                        .bold
-                                    : FontWeight
-                                        .normal,
+
+                          SizedBox(
+                            height: 240,
+                            child: nowPlaying.isEmpty
+                                ? const Center(
+                                    child: Text(
+                                      'No movies found',
+                                      style: TextStyle(
+                                        color:
+                                            Colors.white54,
+                                      ),
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    scrollDirection:
+                                        Axis.horizontal,
+                                    padding:
+                                        const EdgeInsets
+                                            .symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    itemCount:
+                                        nowPlaying.length,
+                                    itemBuilder:
+                                        (context, index) {
+                                      final movie =
+                                          nowPlaying[index];
+
+                                      return Container(
+                                        width: 140,
+                                        margin:
+                                            const EdgeInsets
+                                                .only(
+                                          right: 14,
+                                        ),
+                                        child: MovieCard(
+                                          movie: movie,
+                                          onTap: () {
+                                            _openMovieDetails(
+                                              movie,
+                                            );
+                                          },
+                                        ),
+                                      );
+                                    },
+                                  ),
                           ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
 
-            // =================================================
-            // NOW PLAYING + SEE ALL
-            // =================================================
+                          // =================================================
+                          // POPULAR
+                          // =================================================
 
-            Padding(
-              padding:
-                  const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 10,
-              ),
-              child: Row(
-                mainAxisAlignment:
-                    MainAxisAlignment
-                        .spaceBetween,
-                children: [
-                  const Text(
-                    'Now Playing',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight:
-                          FontWeight.bold,
-                    ),
-                  ),
+                          Padding(
+                            padding:
+                                const EdgeInsets.all(
+                              16,
+                            ),
+                            child: Row(
+                              mainAxisAlignment:
+                                  MainAxisAlignment
+                                      .spaceBetween,
+                              children: [
+                                const Text(
+                                  'Popular This Week',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 21,
+                                    fontWeight:
+                                        FontWeight.bold,
+                                  ),
+                                ),
 
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _selectedGenre =
-                            'All';
-                        _filteredMovies =
-                            List.from(
-                                MOCK_MOVIES);
-                      });
-                    },
-                    child: const Text(
-                      'See All',
-                      style: TextStyle(
-                        color: Colors.red,
-                        fontWeight:
-                            FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // =================================================
-            // NOW PLAYING LIST
-            // =================================================
-
-            SizedBox(
-              height: 240,
-              child: nowPlaying.isEmpty
-                  ? const Center(
-                      child: Text(
-                        'No movies found',
-                        style: TextStyle(
-                          color:
-                              Colors.white54,
-                        ),
-                      ),
-                    )
-                  : ListView.builder(
-                      scrollDirection:
-                          Axis.horizontal,
-                      padding:
-                          const EdgeInsets
-                              .symmetric(
-                        horizontal: 16,
-                      ),
-                      itemCount:
-                          nowPlaying.length,
-                      itemBuilder:
-                          (context, index) {
-                        final movie =
-                            nowPlaying[index];
-
-                        return Container(
-                          width: 140,
-                          margin:
-                              const EdgeInsets
-                                  .only(
-                            right: 14,
+                                TextButton(
+                                  onPressed: () {
+                                    setState(() {
+                                      _selectedGenre =
+                                          'All';
+                                      _filteredMovies =
+                                          List.from(
+                                        _allMovies,
+                                      );
+                                    });
+                                  },
+                                  child: const Text(
+                                    'See All',
+                                    style: TextStyle(
+                                      color: Colors.red,
+                                      fontWeight:
+                                          FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          child: MovieCard(
-                            movie: movie,
 
-                            // KHÔNG truyền
-                            // isWatchlisted
-                            // onToggleWatchlist
-                            // vì MovieCard hiện
-                            // tại của bạn không có
-                            // 2 parameter này.
+                          // =================================================
+                          // POPULAR GRID
+                          // =================================================
 
-                            onTap: () {
-                              _openMovieDetails(
-                                  movie);
+                          GridView.builder(
+                            shrinkWrap: true,
+                            physics:
+                                const NeverScrollableScrollPhysics(),
+                            padding:
+                                const EdgeInsets
+                                    .symmetric(
+                              horizontal: 16,
+                            ),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              childAspectRatio: 0.65,
+                              crossAxisSpacing: 14,
+                              mainAxisSpacing: 14,
+                            ),
+                            itemCount: popular.length,
+                            itemBuilder:
+                                (context, index) {
+                              final movie =
+                                  popular[index];
+
+                              return MovieCard(
+                                movie: movie,
+                                onTap: () {
+                                  _openMovieDetails(
+                                    movie,
+                                  );
+                                },
+                              );
                             },
                           ),
-                        );
-                      },
-                    ),
-            ),
 
-            // =================================================
-            // POPULAR
-            // =================================================
-
-            Padding(
-              padding:
-                  const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment:
-                    MainAxisAlignment
-                        .spaceBetween,
-                children: [
-                  const Text(
-                    'Popular This Week',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 21,
-                      fontWeight:
-                          FontWeight.bold,
-                    ),
-                  ),
-
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        _selectedGenre =
-                            'All';
-                        _filteredMovies =
-                            List.from(
-                                MOCK_MOVIES);
-                      });
-                    },
-                    child: const Text(
-                      'See All',
-                      style: TextStyle(
-                        color: Colors.red,
-                        fontWeight:
-                            FontWeight.bold,
+                          const SizedBox(height: 60),
+                        ],
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-
-            // =================================================
-            // POPULAR GRID
-            // =================================================
-
-            GridView.builder(
-              shrinkWrap: true,
-              physics:
-                  const NeverScrollableScrollPhysics(),
-              padding:
-                  const EdgeInsets.symmetric(
-                horizontal: 16,
-              ),
-              gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 0.65,
-                crossAxisSpacing: 14,
-                mainAxisSpacing: 14,
-              ),
-              itemCount: popular.length,
-              itemBuilder:
-                  (context, index) {
-                final movie =
-                    popular[index];
-
-                return MovieCard(
-                  movie: movie,
-                  onTap: () {
-                    _openMovieDetails(
-                        movie);
-                  },
-                );
-              },
-            ),
-
-            const SizedBox(height: 60),
-          ],
-        ),
-      ),
     );
   }
 }

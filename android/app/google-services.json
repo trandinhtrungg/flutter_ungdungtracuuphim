@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "437972439998",
+    "project_id": "cinema-pulse",
+    "storage_bucket": "cinema-pulse.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:437972439998:android:974253a056e98a0bf95fef",
+        "android_client_info": {
+          "package_name": "com.example.cinema_pulse"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBFKcRmZS0rdpodVC2MUnkemRFdamF76Go"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

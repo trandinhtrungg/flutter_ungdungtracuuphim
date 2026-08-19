@@ -1,6 +1,10 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+import 'package:youtube_player_flutter/youtube_player_flutter.dart';
+import 'package:chewie/chewie.dart';
+
 import '../models/movie.dart';
+import '../services/api_service.dart';
 import 'write_review_screen.dart';
 
 class MovieDetailsScreen extends StatefulWidget {
@@ -21,18 +25,35 @@ class MovieDetailsScreen extends StatefulWidget {
 
 class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
   late Movie _currentMovie;
+  late bool _isWatchlisted;
 
   @override
   void initState() {
     super.initState();
     _currentMovie = widget.movie;
+    _isWatchlisted = widget.isWatchlisted;
+  }
+
+  @override
+  void didUpdateWidget(covariant MovieDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isWatchlisted != widget.isWatchlisted) {
+      _isWatchlisted = widget.isWatchlisted;
+    }
+  }
+
+  void _toggleWatchlist() {
+    setState(() {
+      _isWatchlisted = !_isWatchlisted;
+    });
+    widget.onToggleWatchlist();
   }
 
   void _openTrailerModal(BuildContext context) {
     showDialog(
       context: context,
       barrierColor: Colors.black87,
-      builder: (ctx) => TrailerPlayerDialog(movie: _currentMovie),
+      builder: (ctx) => Mp4TrailerPlayerDialog(movie: _currentMovie),
     );
   }
 
@@ -41,11 +62,18 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
     final castList = _currentMovie.cast.isNotEmpty
         ? _currentMovie.cast
         : [
-            CastMember(id: 'c1', name: 'Elias Thorne', role: 'Detective Vane', avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300'),
-            CastMember(id: 'c2', name: 'Sora Vance', role: 'The Echo', avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300'),
-            CastMember(id: 'c3', name: 'Arthur Black', role: 'Director', avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300'),
-            CastMember(id: 'c4', name: 'Mira Khol', role: 'Tech Analyst', avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=300'),
-            CastMember(id: 'c5', name: 'Leonid S.', role: 'Enforcer', avatarUrl: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=300'),
+            CastMember(
+              id: 'c1',
+              name: 'Elias Thorne',
+              role: 'Detective Vane',
+              avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300',
+            ),
+            CastMember(
+              id: 'c2',
+              name: 'Sora Vance',
+              role: 'The Echo',
+              avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300',
+            ),
           ];
 
     final reviewList = _currentMovie.reviews.isNotEmpty
@@ -56,7 +84,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
               userName: 'John Doe',
               userAvatarInitials: 'JD',
               rating: 5.0,
-              comment: 'A visual masterpiece. The world-building is second to none, and the score absolutely pulls you in. Highly recommended for any sci-fi fan.',
+              comment: 'A visual masterpiece. Highly recommended for any cinema fan.',
               date: '2 days ago',
             ),
           ];
@@ -65,7 +93,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
       backgroundColor: const Color(0xFF131313),
       body: CustomScrollView(
         slivers: [
-          // Banner đĩa xem trailer ở đầu
+          // Banner xem trailer ở đầu trang
           SliverAppBar(
             expandedHeight: 340,
             pinned: true,
@@ -87,11 +115,11 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                   backgroundColor: Colors.black54,
                   child: IconButton(
                     icon: Icon(
-                      widget.isWatchlisted ? Icons.bookmark : Icons.bookmark_border,
-                      color: widget.isWatchlisted ? const Color(0xFFE50914) : Colors.white,
+                      _isWatchlisted ? Icons.bookmark : Icons.bookmark_border,
+                      color: _isWatchlisted ? const Color(0xFFE50914) : Colors.white,
                       size: 20,
                     ),
-                    onPressed: widget.onToggleWatchlist,
+                    onPressed: _toggleWatchlist,
                   ),
                 ),
               ),
@@ -142,7 +170,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
             ),
           ),
 
-          // Nội dung chi tiết
+          // Chi tiết phim
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -167,7 +195,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Nút Watch Trailer & Add Watchlist
+                  // Nút Watch Trailer & Watchlist
                   Row(
                     children: [
                       Expanded(
@@ -193,14 +221,14 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                             side: const BorderSide(color: Colors.white24),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
-                          onPressed: widget.onToggleWatchlist,
+                          onPressed: _toggleWatchlist,
                           icon: Icon(
-                            widget.isWatchlisted ? Icons.bookmark : Icons.bookmark_border,
+                            _isWatchlisted ? Icons.bookmark : Icons.bookmark_border,
                             size: 20,
-                            color: widget.isWatchlisted ? const Color(0xFFE50914) : Colors.white,
+                            color: _isWatchlisted ? const Color(0xFFE50914) : Colors.white,
                           ),
                           label: Text(
-                            widget.isWatchlisted ? 'WATCHLISTED' : 'ADD TO WATCHLIST',
+                            _isWatchlisted ? 'WATCHLISTED' : 'ADD TO WATCHLIST',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 0.5),
                           ),
                         ),
@@ -300,7 +328,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Card Review
+                  // Review Cards
                   ListView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -358,63 +386,117 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
   }
 }
 
-// ================= TRAILER PLAYER DIALOG (KHÔNG BỊ LỖI OVERFLOW & 404) =================
-class TrailerPlayerDialog extends StatefulWidget {
+class Mp4TrailerPlayerDialog extends StatefulWidget {
   final Movie movie;
 
-  const TrailerPlayerDialog({super.key, required this.movie});
+  const Mp4TrailerPlayerDialog({super.key, required this.movie});
 
   @override
-  State<TrailerPlayerDialog> createState() => _TrailerPlayerDialogState();
+  State<Mp4TrailerPlayerDialog> createState() => _Mp4TrailerPlayerDialogState();
 }
 
-class _TrailerPlayerDialogState extends State<TrailerPlayerDialog> {
-  bool _isPlaying = true;
-  double _progressSeconds = 0.0;
-  final double _totalDurationSeconds = 145.0; // 2 phút 25 giây
-  Timer? _playbackTimer;
-  bool _isMuted = false;
+class _Mp4TrailerPlayerDialogState extends State<Mp4TrailerPlayerDialog> {
+  VideoPlayerController? _mp4Controller;
+  ChewieController? _chewieController; // Đã thêm Chewie Controller
+  YoutubePlayerController? _youtubeController;
+
+  bool _isYoutube = false;
+  bool _isInitialized = false;
+  bool _hasError = false;
+  String _sourceStatus = 'Đang tải Trailer...';
 
   @override
   void initState() {
     super.initState();
-    _startPlaybackTimer();
+    _loadTrailer();
   }
 
-  void _startPlaybackTimer() {
-    _playbackTimer?.cancel();
-    _playbackTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
-      if (!mounted) return;
-      if (_isPlaying) {
+  void _loadTrailer() async {
+    try {
+      setState(() {
+        _sourceStatus = 'Đang kiểm tra nguồn Trailer...';
+      });
+
+      // BƯỚC 1: ƯU TIÊN KẾT NỐI TMDB API ĐỂ LẤY YOUTUBE TRAILER
+      final String cleanId = widget.movie.id.replaceAll('tmdb_', '').replaceAll('api_', '').replaceAll('m', '');
+      final int? numericId = int.tryParse(cleanId);
+      String? youtubeKey;
+
+      if (numericId != null && numericId > 0) {
+        youtubeKey = await ApiService.getYoutubeTrailerKey(numericId);
+      }
+
+      // Nếu tìm thấy YouTube Key -> Khởi tạo Youtube Player
+      if (youtubeKey != null && youtubeKey.isNotEmpty) {
+        _youtubeController = YoutubePlayerController(
+          initialVideoId: youtubeKey,
+          flags: const YoutubePlayerFlags(
+            autoPlay: true,
+            mute: false,
+            enableCaption: true,
+            showLiveFullscreenButton: true,
+          ),
+        );
+
+        if (mounted) {
+          setState(() {
+            _isYoutube = true;
+            _isInitialized = true;
+            _sourceStatus = 'YouTube Official Trailer (TMDB API)';
+          });
+        }
+        return; // Thoát hàm luôn, không cần chạy xuống MP4 nữa
+      }
+
+      // BƯỚC 2: NẾU KHÔNG CÓ YOUTUBE -> FALLBACK SANG DÙNG LINK MP4 TĨNH (DỰ PHÒNG)
+      final String rawPath = widget.movie.trailerUrl ?? '';
+      if (rawPath.isNotEmpty) {
         setState(() {
-          _progressSeconds += 0.5;
-          if (_progressSeconds >= _totalDurationSeconds) {
-            _progressSeconds = _totalDurationSeconds;
-            _isPlaying = false;
-          }
+          _isYoutube = false;
+          _sourceStatus = rawPath.startsWith('http') ? 'Online MP4 Stream (Dự phòng)' : 'Offline MP4 Asset';
         });
-      }
-    });
-  }
 
-  void _togglePlay() {
-    setState(() {
-      if (_progressSeconds >= _totalDurationSeconds) {
-        _progressSeconds = 0;
-      }
-      _isPlaying = !_isPlaying;
-    });
-  }
+        _mp4Controller = rawPath.startsWith('http')
+            ? VideoPlayerController.networkUrl(Uri.parse(rawPath))
+            : VideoPlayerController.asset(rawPath);
 
-  String _formatTime(double sec) {
-    final int minutes = (sec / 60).floor();
-    final int seconds = (sec % 60).floor();
-    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+        await _mp4Controller!.initialize();
+
+        _chewieController = ChewieController(
+          videoPlayerController: _mp4Controller!,
+          autoPlay: true,
+          looping: false,
+          allowFullScreen: true,
+          materialProgressColors: ChewieProgressColors(
+            playedColor: const Color(0xFFE50914),
+            handleColor: const Color(0xFFE50914),
+            backgroundColor: Colors.white24,
+            bufferedColor: Colors.white54,
+          ),
+        );
+
+        if (mounted) {
+          setState(() => _isInitialized = true);
+        }
+        return;
+      }
+
+      // Nếu cả YouTube lẫn MP4 đều không có
+      throw Exception('Không tìm thấy nguồn trailer hợp lệ');
+
+    } catch (e) {
+      debugPrint("Lỗi tải video trailer: $e");
+      if (mounted) {
+        setState(() => _hasError = true);
+      }
+    }
   }
 
   @override
   void dispose() {
-    _playbackTimer?.cancel();
+    _mp4Controller?.dispose();
+    _chewieController?.dispose();
+    _youtubeController?.dispose();
     super.dispose();
   }
 
@@ -428,184 +510,30 @@ class _TrailerPlayerDialogState extends State<TrailerPlayerDialog> {
         side: const BorderSide(color: Colors.white12),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: 650,
-          maxHeight: 520,
-        ),
+        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 560),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Khung Video Player
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Ảnh Backdrop nền Video với cơ chế Fallback chống 404
-                    Image.network(
-                      widget.movie.backdropUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        color: const Color(0xFF1F1F1F),
-                        child: const Center(
-                          child: Icon(Icons.movie_rounded, size: 64, color: Colors.white24),
-                        ),
-                      ),
-                    ),
-
-                    // Lớp tối nhẹ
-                    Container(
-                      color: Colors.black.withOpacity(0.4),
-                    ),
-
-                    // Nút Play/Pause ở chính giữa màn hình
-                    Center(
-                      child: GestureDetector(
-                        onTap: _togglePlay,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE50914).withOpacity(0.9),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(color: Colors.black.withOpacity(0.6), blurRadius: 16, spreadRadius: 2),
-                            ],
-                          ),
-                          child: Icon(
-                            _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                            color: Colors.white,
-                            size: 40,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Huy hiệu HD & Live Trailer
-                    Positioned(
-                      top: 12,
-                      left: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE50914),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.fiber_manual_record, size: 10, color: Colors.white),
-                            SizedBox(width: 4),
-                            Text('OFFICIAL TRAILER HD', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                    // Nút Tắt (Close) ở góc phải video
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: IconButton(
-                        style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                        icon: const Icon(Icons.close, color: Colors.white, size: 20),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Thanh điều khiển Video (Scrubber, Play/Pause, Thời gian, Volume)
+              // Header
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                color: const Color(0xFF181818),
-                child: Column(
-                  children: [
-                    // Slider tiến độ phát video
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        trackHeight: 4,
-                        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                        activeTrackColor: const Color(0xFFE50914),
-                        inactiveTrackColor: Colors.white24,
-                        thumbColor: const Color(0xFFE50914),
-                        overlayColor: const Color(0x33E50914),
-                      ),
-                      child: Slider(
-                        value: _progressSeconds.clamp(0.0, _totalDurationSeconds),
-                        min: 0.0,
-                        max: _totalDurationSeconds,
-                        onChanged: (val) {
-                          setState(() {
-                            _progressSeconds = val;
-                          });
-                        },
-                      ),
-                    ),
-
-                    // Các nút điều khiển phía dưới thanh trượt
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            IconButton(
-                              icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.white),
-                              onPressed: _togglePlay,
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.replay_10_rounded, color: Colors.white70),
-                              onPressed: () {
-                                setState(() {
-                                  _progressSeconds = (_progressSeconds - 10).clamp(0.0, _totalDurationSeconds);
-                                });
-                              },
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.forward_10_rounded, color: Colors.white70),
-                              onPressed: () {
-                                setState(() {
-                                  _progressSeconds = (_progressSeconds + 10).clamp(0.0, _totalDurationSeconds);
-                                });
-                              },
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${_formatTime(_progressSeconds)} / ${_formatTime(_totalDurationSeconds)}',
-                              style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            IconButton(
-                              icon: Icon(_isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded, color: Colors.white70),
-                              onPressed: () {
-                                setState(() {
-                                  _isMuted = !_isMuted;
-                                });
-                              },
-                            ),
-                            TextButton(
-                              style: TextButton.styleFrom(foregroundColor: const Color(0xFFE50914)),
-                              onPressed: () => Navigator.pop(context),
-                              child: const Text('ĐÓNG', style: TextStyle(fontWeight: FontWeight.bold)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              // Thông tin phim ngắn dưới trình phát
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                color: const Color(0xFF1E1E1E),
                 child: Row(
                   children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE50914),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        _isYoutube ? Icons.play_circle_fill_rounded : Icons.folder_special_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -614,15 +542,93 @@ class _TrailerPlayerDialogState extends State<TrailerPlayerDialog> {
                             widget.movie.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
                           ),
-                          const SizedBox(height: 4),
                           Text(
-                            '${widget.movie.genres.join(", ")} • ${widget.movie.year}',
-                            style: const TextStyle(color: Colors.white54, fontSize: 12),
+                            _sourceStatus,
+                            style: const TextStyle(color: Colors.white54, fontSize: 11),
                           ),
                         ],
                       ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white70, size: 20),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+
+              // KHUNG PHÁT VIDEO ĐÃ CÓ UI CHEWIE HOẶC YOUTUBE
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Container(
+                  color: Colors.black,
+                  child: _isInitialized
+                      ? (_isYoutube && _youtubeController != null
+                          ? YoutubePlayer(
+                              controller: _youtubeController!,
+                              showVideoProgressIndicator: true,
+                              progressIndicatorColor: const Color(0xFFE50914),
+                              progressColors: const ProgressBarColors(
+                                playedColor: Color(0xFFE50914),
+                                handleColor: Color(0xFFE50914),
+                              ),
+                            )
+                          : (_chewieController != null
+                              ? Chewie(controller: _chewieController!)
+                              : const SizedBox.shrink()))
+                      : (_hasError
+                          ? Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.error_outline, color: Color(0xFFE50914), size: 40),
+                                  const SizedBox(height: 8),
+                                  const Text('Không thể tải trailer lúc này', style: TextStyle(color: Colors.white70)),
+                                  const SizedBox(height: 8),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE50914)),
+                                    onPressed: () {
+                                      setState(() {
+                                        _hasError = false;
+                                        _isInitialized = false;
+                                      });
+                                      _loadTrailer();
+                                    },
+                                    child: const Text('Thử lại', style: TextStyle(color: Colors.white)),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const CircularProgressIndicator(color: Color(0xFFE50914)),
+                                  const SizedBox(height: 12),
+                                  Text(_sourceStatus, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                                ],
+                              ),
+                            )),
+                ),
+              ),
+
+              // Footer
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                color: const Color(0xFF181818),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Hỗ trợ tua tiến/lùi & phóng to toàn màn hình',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: const Color(0xFFE50914)),
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('ĐÓNG', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ),

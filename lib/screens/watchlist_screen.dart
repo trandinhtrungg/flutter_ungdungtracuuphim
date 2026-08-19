@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../data/mock_movies.dart';
+import '../models/movie.dart';
+import '../services/api_service.dart';
 import '../widgets/movie_card.dart';
 import 'movie_details_screen.dart';
 
-class WatchlistScreen extends StatelessWidget {
+class WatchlistScreen extends StatefulWidget {
   final Set<String> watchlistIds;
   final Function(String) onToggleWatchlist;
 
@@ -14,8 +16,36 @@ class WatchlistScreen extends StatelessWidget {
   });
 
   @override
+  State<WatchlistScreen> createState() => _WatchlistScreenState();
+}
+
+class _WatchlistScreenState extends State<WatchlistScreen> {
+  List<Movie> _movies = mockMovies;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadMovies();
+  }
+
+  Future<void> _loadMovies() async {
+    try {
+      final movies = await ApiService.getPopularMovies();
+      if (!mounted) return;
+      setState(() {
+        _movies = movies;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final watchlistedMovies = MOCK_MOVIES.where((m) => watchlistIds.contains(m.id)).toList();
+    final watchlistedMovies = _movies.where((m) => widget.watchlistIds.contains(m.id)).toList();
 
     return Scaffold(
       backgroundColor: const Color(0xFF131313),
@@ -24,11 +54,13 @@ class WatchlistScreen extends StatelessWidget {
         elevation: 0,
         title: Text('My Watchlist (${watchlistedMovies.length})', style: const TextStyle(fontWeight: FontWeight.bold)),
       ),
-      body: watchlistedMovies.isEmpty
-          ? Center(
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFFE50914)))
+          : watchlistedMovies.isEmpty
+          ? const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
+                children: [
                   Icon(Icons.bookmark_border, size: 64, color: Colors.white24),
                   SizedBox(height: 16),
                   Text('Your watchlist is empty', style: TextStyle(color: Colors.white54, fontSize: 16)),
@@ -55,7 +87,7 @@ class WatchlistScreen extends StatelessWidget {
                       builder: (_) => MovieDetailsScreen(
                         movie: movie,
                         isWatchlisted: true,
-                        onToggleWatchlist: () => onToggleWatchlist(movie.id),
+                        onToggleWatchlist: () => widget.onToggleWatchlist(movie.id),
                       ),
                     ),
                   ),

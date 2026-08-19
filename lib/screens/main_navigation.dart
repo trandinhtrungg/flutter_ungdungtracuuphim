@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../services/app_localizations.dart';
 import 'home_screen.dart';
 import 'search_screen.dart';
 import 'watchlist_screen.dart';
@@ -66,7 +68,7 @@ class _MainNavigationState extends State<MainNavigation> {
       bottomNavigationBar: NavigationBarTheme(
         data: NavigationBarThemeData(
           backgroundColor: const Color(0xFF131313),
-          indicatorColor: const Color(0xFFE50914).withOpacity(0.2),
+          indicatorColor: const Color(0xFFE50914).withValues(alpha: 0.2),
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
               return const TextStyle(
@@ -93,7 +95,8 @@ class _MainNavigationState extends State<MainNavigation> {
             );
           }),
         ),
-        child: NavigationBar(
+        child: Consumer<AppLanguage>(
+          builder: (context, language, _) => NavigationBar(
           height: 65,
           selectedIndex: _currentIndex,
           onDestinationSelected: (index) {
@@ -101,23 +104,24 @@ class _MainNavigationState extends State<MainNavigation> {
               _currentIndex = index;
             });
           },
-          destinations: const [
+          destinations: [
             NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Home',
+              icon: const Icon(Icons.home_outlined),
+              selectedIcon: const Icon(Icons.home),
+              label: language.translate('home'),
             ),
             NavigationDestination(
-              icon: Icon(Icons.explore_outlined),
-              selectedIcon: Icon(Icons.explore),
-              label: 'Explore',
+              icon: const Icon(Icons.explore_outlined),
+              selectedIcon: const Icon(Icons.explore),
+              label: language.translate('explore'),
             ),
             NavigationDestination(
-              icon: Icon(Icons.bookmark_outline),
-              selectedIcon: Icon(Icons.bookmark),
-              label: 'Watchlist',
+              icon: const Icon(Icons.bookmark_outline),
+              selectedIcon: const Icon(Icons.bookmark),
+              label: language.translate('watchlist'),
             ),
           ],
+          ),
         ),
       ),
     );
