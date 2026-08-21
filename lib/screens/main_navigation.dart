@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/app_localizations.dart';
 import 'home_screen.dart';
+import 'profile_screen.dart';
 import 'search_screen.dart';
 import 'watchlist_screen.dart';
 
@@ -58,6 +59,7 @@ class _MainNavigationState extends State<MainNavigation> {
         watchlistIds: _watchlistIds,
         onToggleWatchlist: _toggleWatchlist,
       ),
+      const ProfileScreen(),
     ];
 
     return Scaffold(
@@ -119,6 +121,11 @@ class _MainNavigationState extends State<MainNavigation> {
               icon: const Icon(Icons.bookmark_outline),
               selectedIcon: const Icon(Icons.bookmark),
               label: language.translate('watchlist'),
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: 'Hồ sơ',
             ),
           ],
           ),
